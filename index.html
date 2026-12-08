@@ -100,6 +100,11 @@ button:focus-visible,textarea:focus-visible{outline:3px solid var(--gold);outlin
 .letter .hint{font-size:14px;color:#7b6a5b;margin:10px 0 0}
 .steps{margin:0 0 18px;padding-left:22px;color:#6b5a4c;font-size:15px}
 .steps li{margin:4px 0}
+.licence{margin:14px 0 0;padding:14px;border-radius:12px;background:#f1e6cf}
+.licence label{display:block;font-weight:800;font-size:14px;letter-spacing:.06em;text-transform:uppercase;color:#7b6a5b;margin-bottom:8px}
+.keyrow{display:flex;gap:10px;flex-wrap:wrap}
+.keyrow input{flex:1 1 180px;min-height:44px;border:1px solid #d9c9b0;border-radius:10px;padding:8px 12px;font:800 18px Nunito,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--ink);background:#fff}
+.keyrow .ghost{color:var(--pine);border-color:var(--pine);background:transparent}
 .err{color:var(--red);font-weight:800;min-height:24px;margin:8px 0 0}
 .row{display:flex;gap:14px;flex-wrap:wrap;align-items:center;justify-content:space-between;margin-top:14px}
 .count{font-size:15px;color:#6b5a4c} .count b{font-family:var(--script);font-weight:400;font-size:30px;color:var(--pine);vertical-align:-3px}
@@ -248,6 +253,15 @@ button:focus-visible,textarea:focus-visible{outline:3px solid var(--gold);outlin
     <textarea id="names" spellcheck="false" placeholder="Иванов Иван Иванович&#10;Петрова Мария Сергеевна&#10;Сидоров Алексей Павлович"></textarea>
     <p class="hint">Порядок строк — это очередь, в которой все будут подходить к ёлке.</p>
     <p class="err" id="err" role="alert"></p>
+    <div class="licence" id="licence" hidden>
+      <label for="key">Ключ активации</label>
+      <div class="keyrow">
+        <input id="key" placeholder="SANTA-XXXX-XXXX" autocomplete="off" autocapitalize="characters" spellcheck="false">
+        <button class="ghost" id="activate">Активировать</button>
+      </div>
+      <p class="hint">Ключ приходит после оплаты в боте. Он работает на 3 устройствах.</p>
+      <p class="err" id="lerr" role="alert"></p>
+    </div>
     <div class="row">
       <span class="count">Участников: <b id="cnt">0</b></span>
       <button class="btn" id="start">✨ Начать волшебство</button>
@@ -317,6 +331,13 @@ const KEY = 'secret-santa-ovr';
 const REDUCE = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const EMOJI = ['🎁','🎄','⭐','❄️','🎅','✨','🍊','🦌','☃️','🔔','🍬'];
 const COLORS = ['#ff4d4d','#f7c85c','#5fd3a0','#6cb6ff','#ff8fd1','#ffffff'];
+const LICENCE_URL = 'https://script.google.com/macros/s/AKfycbyNLuOesG-mpOR7e-d2u68RT2MkG5rkpofIHziJGxs-t4RaueOzXo8_ss3OOK2D2PdT/exec';
+const LIC_KEY = 'secret-santa-licence';
+const LIC_MSG = {
+  bad_input: 'Проверьте формат ключа: SANTA-XXXX-XXXX.',
+  unknown_key: 'Такого ключа нет. Проверьте, что ввели правильно.',
+  limit: 'Ключ уже активирован на 3 устройствах. Напишите в бот — сбросим.'
+};
 
 /* ---------- гирлянда на проводе ---------- */
 (function garland() {
@@ -468,8 +489,38 @@ $('start').onclick = () => {
   const seen = new Set(), dup = names.filter(n => { const k = n.toLowerCase(); return seen.has(k) || !seen.add(k); });
   if (names.length < 3) return $('err').textContent = 'Для волшебства нужно минимум 3 участника.';
   if (dup.length) return $('err').textContent = 'Повторяются: ' + [...new Set(dup)].join(', ') + '. Уточните ФИО.';
+  if (!licenced()) { $('licence').hidden = false; $('key').focus(); return; }
   st = {names, pairs: makePairs(names), done: [], cur: names[0]};
   save(); chime(); burst(36); renderDraw(true);
+};
+
+// Ключ нужен только организатору, и только при создании жеребьёвки. Устройство — случайный ID в localStorage.
+function licenced() { try { return !!localStorage.getItem(LIC_KEY); } catch { return false; } }
+function deviceId() {
+  try {
+    let d = localStorage.getItem('secret-santa-device');
+    if (!d) {
+      d = [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join('');
+      localStorage.setItem('secret-santa-device', d);
+    }
+    return d;
+  } catch { return 'nostore' + Date.now().toString(36); }
+}
+
+$('activate').onclick = async () => {
+  const key = $('key').value.trim().toUpperCase();
+  $('lerr').textContent = '';
+  try {
+    const r = await fetch(LICENCE_URL, {method: 'POST', headers: {'Content-Type': 'text/plain'},
+      body: JSON.stringify({key, device: deviceId()})});
+    const j = await r.json();
+    if (!j.ok) return $('lerr').textContent = LIC_MSG[j.reason] || 'Не получилось проверить ключ.';
+    try { localStorage.setItem(LIC_KEY, key); } catch {}
+    $('licence').hidden = true;
+    $('start').click();
+  } catch {
+    $('lerr').textContent = 'Нет связи с сервером. Проверьте интернет и попробуйте ещё раз.';
+  }
 };
 
 function renderDraw(anim) {
