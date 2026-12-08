@@ -105,6 +105,13 @@ button:focus-visible,textarea:focus-visible{outline:3px solid var(--gold);outlin
 .keyrow{display:flex;gap:10px;flex-wrap:wrap}
 .keyrow input{flex:1 1 180px;min-height:44px;border:1px solid #d9c9b0;border-radius:10px;padding:8px 12px;font:800 18px Nunito,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--ink);background:#fff}
 .keyrow .ghost{color:var(--pine);border-color:var(--pine);background:transparent}
+.mebox{margin:14px 0 0}
+.mebox label{display:block;font-weight:800;font-size:14px;letter-spacing:.06em;text-transform:uppercase;color:#7b6a5b;margin-bottom:6px}
+.mebox select{width:100%;min-height:44px;border:1px solid #d9c9b0;border-radius:10px;padding:8px 12px;font:700 17px Nunito,sans-serif;color:var(--ink);background:#fff}
+.selfcard{background:var(--paper);color:var(--ink);border-radius:18px;padding:20px 18px;margin:6px 0 18px;box-shadow:0 20px 50px rgba(0,0,0,.4)}
+.selfcard .now{color:#7b6a5b}
+.selfcard .secret{min-height:120px}
+.selfcard .shh{margin-top:6px}
 .err{color:var(--red);font-weight:800;min-height:24px;margin:8px 0 0}
 .row{display:flex;gap:14px;flex-wrap:wrap;align-items:center;justify-content:space-between;margin-top:14px}
 .count{font-size:15px;color:#6b5a4c} .count b{font-family:var(--script);font-weight:400;font-size:30px;color:var(--pine);vertical-align:-3px}
@@ -254,6 +261,10 @@ button:focus-visible,textarea:focus-visible{outline:3px solid var(--gold);outlin
     <label for="names">ФИО участников — по одному на строку</label>
     <textarea id="names" spellcheck="false" placeholder="Иванов Иван Иванович&#10;Петрова Мария Сергеевна&#10;Сидоров Алексей Павлович"></textarea>
     <p class="hint">Порядок строк — это очередь, в которой все будут подходить к ёлке.</p>
+    <div class="mebox">
+      <label for="me">Вы тоже участвуете? Выберите себя из списка</label>
+      <select id="me"></select>
+    </div>
     <p class="err" id="err" role="alert"></p>
     <div class="licence" id="licence" hidden>
       <label for="key">Ключ активации</label>
@@ -275,8 +286,19 @@ button:focus-visible,textarea:focus-visible{outline:3px solid var(--gold);outlin
     <div class="card cap stage">
       <p class="now">К ёлке подходит</p>
       <p class="who" id="who" aria-live="polite"></p>
-      <div class="hang"><div class="qr" id="qr" role="img" aria-label="QR-код с получателем подарка"></div></div>
-      <p class="scan">📱 Наведите камеру телефона на код и откройте ссылку</p>
+      <div class="selfcard" id="selfcard" hidden>
+        <p class="now">Вы дарите подарок</p>
+        <div class="secret">
+          <p class="name" id="selfname"></p>
+          <div class="shutter" id="selfshutter" role="slider" tabindex="0" aria-label="Сдвиньте вправо, чтобы увидеть имя" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+            <span class="grip" aria-hidden="true">❄️</span>
+            <span class="pull">Сдвинь вправо, чтобы увидеть 👉</span>
+          </div>
+        </div>
+        <span class="shh">🤫 Никому не показывайте экран</span>
+      </div>
+      <div class="hang" id="hangbox"><div class="qr" id="qr" role="img" aria-label="QR-код с получателем подарка"></div></div>
+      <p class="scan" id="scanp">📱 Наведите камеру телефона на код и откройте ссылку</p>
       <button class="btn" id="next">🎁 Готово — следующий</button>
     </div>
     <div class="side">
@@ -482,7 +504,12 @@ function show(id) {
 function renderSetup() {
   show('setup');
   const ta = $('names');
-  const upd = () => { $('cnt').textContent = parseNames(ta.value).length; $('err').textContent = ''; };
+  const upd = () => {
+    const names = parseNames(ta.value), sel = $('me'), prev = sel.value;
+    $('cnt').textContent = names.length; $('err').textContent = '';
+    sel.replaceChildren(...['', ...names].map(n => { const o = document.createElement('option'); o.value = n; o.textContent = n || 'Я не участвую'; return o; }));
+    sel.value = names.includes(prev) ? prev : '';
+  };
   ta.oninput = upd; upd();
   ta.focus();
 }
@@ -493,7 +520,7 @@ $('start').onclick = () => {
   if (names.length < 3) return $('err').textContent = 'Для волшебства нужно минимум 3 участника.';
   if (dup.length) return $('err').textContent = 'Повторяются: ' + [...new Set(dup)].join(', ') + '. Уточните ФИО.';
   if (!licenced()) { $('licence').hidden = false; $('key').focus(); return; }
-  st = {names, pairs: makePairs(names), done: [], cur: names[0]};
+  st = {names, pairs: makePairs(names), done: [], cur: names[0], me: $('me').value || null};
   save(); chime(); burst(36); renderDraw(true);
 };
 
@@ -532,6 +559,10 @@ function renderDraw(anim) {
   if (!rest.includes(st.cur)) st.cur = rest[0];
   show('draw');
   $('who').textContent = st.cur;
+  // Свой ход: вместо QR — свайп-карточка с получателем (телефон организатора, на нём же и подарок)
+  const self = !!st.me && st.cur === st.me;
+  $('hangbox').hidden = self; $('scanp').hidden = self; $('selfcard').hidden = !self;
+  if (self) { $('selfname').textContent = st.pairs[st.cur]; resetSelf(); }
   const url = location.href.split('#')[0] + '#s=' + enc([st.cur, st.pairs[st.cur]]);
   const q = qrcode(0, 'M'); q.addData(url); q.make();
   const box = $('qr');
@@ -591,18 +622,17 @@ function renderReveal(hash) {
     $('tag').classList.add('show'); chime(); burst(30);
     navigator.vibrate?.([60, 40, 60]);
   };
-  initShutter();
+  initShutter($('shutter'), $('hide'));
 }
 
 // Шторка над именем: тянуть вправо; отпустил раньше середины — вернётся.
-function initShutter() {
-  const sh = $('shutter'), hide = $('hide');
+function initShutter(sh, hide) {
   let x0 = null, dx = 0;
   const set = open => {
     sh.classList.remove('drag'); sh.style.transform = '';
     sh.classList.toggle('open', open);
     sh.setAttribute('aria-valuenow', open ? 100 : 0);
-    hide.hidden = !open;
+    if (hide) hide.hidden = !open;
     if (open) { chime(); burst(40); navigator.vibrate?.(40); }
   };
   sh.addEventListener('pointerdown', e => { if (sh.classList.contains('open')) return; x0 = e.clientX; dx = 0; sh.setPointerCapture(e.pointerId); sh.classList.add('drag'); });
@@ -617,11 +647,13 @@ function initShutter() {
   sh.addEventListener('keydown', e => {
     if (['ArrowRight', 'Enter', ' '].includes(e.key)) { e.preventDefault(); set(true); }
   });
-  hide.onclick = () => { set(false); sh.focus(); };
+  if (hide) hide.onclick = () => { set(false); sh.focus(); };
+  return () => set(false); // вернуть шторку в закрытое положение
 }
 
 /* ---------- старт ---------- */
 addEventListener('hashchange', () => location.reload());
+const resetSelf = initShutter($('selfshutter'), null);
 const m = location.hash.match(/^#s=(.+)$/);
 if (m) renderReveal(m[1]);
 else {
