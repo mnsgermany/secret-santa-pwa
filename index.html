@@ -191,6 +191,8 @@ button:focus-visible,textarea:focus-visible{outline:3px solid var(--gold);outlin
 .hide:hover{color:var(--ink);border-color:#b8a998}
 .shh{display:inline-block;background:#f1e6cf;border-radius:99px;padding:7px 16px;font-weight:800;color:#6b5a4c}
 .days{color:var(--muted);margin:22px 0 0;font-size:15px}
+.home{margin:26px 0 0}
+.home a{color:var(--gold2);font-weight:800;font-size:16px;text-decoration:underline;text-underline-offset:4px;padding:10px;display:inline-block}
 
 .fall{position:fixed;top:-50px;z-index:6;pointer-events:none;animation:fall linear forwards}
 @keyframes fall{to{transform:translateY(112vh) rotate(540deg)}}
@@ -320,6 +322,7 @@ button:focus-visible,textarea:focus-visible{outline:3px solid var(--gold);outlin
       <p><button class="ghost hide" id="hide" hidden>🙈 Спрятать снова</button></p>
     </div>
     <p class="days" id="days"></p>
+    <p class="home"><a href="./">← Открыть приложение</a></p>
   </section>
 
   <div class="foot"><button class="ghost" id="reset" hidden>↺ Начать заново</button></div>
